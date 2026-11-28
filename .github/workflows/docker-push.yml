@@ -19,7 +19,7 @@ jobs:
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          password: ${{ secrets. DOCKERHUB_TOKEN}}
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -29,3 +29,99 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/itkhrportal-avabot:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/itkhrportal-avabot:${{ github.sha }}
+
+  update-gitops:
+    needs: docker
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: gitops-eva
+      cancel-in-progress: false
+    steps:
+      - name: Skip superseded main builds
+        id: current-main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')
+          if [ "$current_sha" = "$SOURCE_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping GitOps update: this build is no longer the current main commit."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out GitOps repository
+        if: steps.current-main.outputs.deploy == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ITKHrportal/HR-Gitops
+          ref: main
+          token: ${{ secrets.GITOPS_TOKEN }}
+          path: gitops
+
+      - name: Install YAML editor
+        if: steps.current-main.outputs.deploy == 'true'
+        run: python -m pip install PyYAML==6.0.2
+
+      - name: Update EVA image in GitOps
+        if: steps.current-main.outputs.deploy == 'true'
+        working-directory: gitops
+        env:
+          IMAGE_NAME: itkhrportal-avabot
+          MANIFEST: apps/eva/kustomization.yaml
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in {1..10}; do
+            git fetch origin main
+            git switch --detach origin/main
+            base=$(git rev-parse HEAD)
+            python - <<'PY'
+          import os
+          from pathlib import Path
+          import yaml
+
+          path = Path(os.environ["MANIFEST"])
+          data = yaml.safe_load(path.read_text())
+          images = data.get("images", [])
+          name = os.environ["IMAGE_NAME"]
+          if len(images) != 1 or images[0].get("name") != name:
+              raise SystemExit(f"Expected exactly one image named {name} in {path}")
+          username = os.environ["DOCKERHUB_USERNAME"]
+          if not username or "/" in username:
+              raise SystemExit("DOCKERHUB_USERNAME must be a Docker Hub username")
+          image = images[0]
+          new_name = f"docker.io/{username}/{name}"
+          new_tag = os.environ["IMAGE_TAG"]
+          if image.get("newName") != new_name or image.get("newTag") != new_tag:
+              image["newName"] = new_name
+              image["newTag"] = new_tag
+              path.write_text(yaml.safe_dump(data, sort_keys=False))
+          PY
+            if git diff --quiet -- "$MANIFEST"; then
+              echo "GitOps already references this image."
+              exit 0
+            fi
+            git add -- "$MANIFEST"
+            git commit -m "Deploy ${IMAGE_NAME}:${IMAGE_TAG}"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            git fetch origin main
+            if [ "$(git rev-parse origin/main)" = "$base" ]; then
+              echo "::error::GitOps push failed without a concurrent update; check token permissions and branch rules."
+              exit 1
+            fi
+            echo "GitOps main changed concurrently; retrying against the latest revision."
+            sleep "$((attempt * 2))"
+          done
+          echo "::error::GitOps update failed after 10 concurrent-update retries."
+          exit 1
