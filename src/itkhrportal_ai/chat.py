@@ -72,7 +72,7 @@ async def chat(request: ChatRequest, x_internal_secret: str | None = Header(defa
 
     from langchain_groq import ChatGroq
 
-    model = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
+    model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
     llm = ChatGroq(model=model, api_key=api_key, temperature=0.2, max_tokens=600, timeout=40, max_retries=1)
     history = [HumanMessage(item.content) if item.role == "user" else AIMessage(item.content) for item in request.history]
     try:

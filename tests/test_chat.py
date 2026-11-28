@@ -44,6 +44,40 @@ def test_chat_without_context_declines() -> None:
     assert "could not find" in response.json()["answer"]
 
 
+@pytest.mark.parametrize("configured_model,expected_model", [(None, "openai/gpt-oss-120b"), ("custom-model", "custom-model")])
+def test_chat_uses_groq_model_configuration(
+    monkeypatch: pytest.MonkeyPatch, configured_model: str | None, expected_model: str
+) -> None:
+    import langchain_groq
+    from itkhrportal_ai import rag
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    if configured_model is None:
+        monkeypatch.delenv("GROQ_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("GROQ_MODEL", configured_model)
+
+    models = []
+
+    def fake_llm(**kwargs):
+        models.append(kwargs["model"])
+        return object()
+
+    class FakeChain:
+        async def ainvoke(self, _input):
+            return "A response"
+
+    monkeypatch.setattr(langchain_groq, "ChatGroq", fake_llm)
+    monkeypatch.setattr(rag, "retrieve", lambda documents, query: documents)
+    monkeypatch.setattr(rag, "build_chain", lambda llm: FakeChain())
+
+    response = TestClient(app).post("/api/v1/chat", json=PAYLOAD, headers={"x-internal-secret": "test-secret"})
+
+    assert response.status_code == 200
+    assert response.json()["model"] == expected_model
+    assert models == [expected_model]
+
+
 def test_retrieval_only_uses_supplied_documents(monkeypatch: pytest.MonkeyPatch) -> None:
     from langchain_core.embeddings import DeterministicFakeEmbedding
 
