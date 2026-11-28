@@ -8,11 +8,11 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from peoplesphere_ai import rag
-from peoplesphere_ai.chat import router as chat_router
+from itkhrportal_ai import rag
+from itkhrportal_ai.chat import router as chat_router
 
 request_id_pattern = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-logger = logging.getLogger("peoplesphere.ai")
+logger = logging.getLogger("itkhrportal.ai")
 
 
 class JsonFormatter(logging.Formatter):
@@ -45,7 +45,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="QuantamSphere EVA API", version="1.0.0", docs_url="/docs", lifespan=lifespan)
+app = FastAPI(title="ITKHRportal EVA API", version="1.0.0", docs_url="/docs", lifespan=lifespan)
 app.include_router(chat_router)
 
 

@@ -8,9 +8,9 @@ from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
 
-from peoplesphere_ai import rag
+from itkhrportal_ai import rag
 
-logger = logging.getLogger("peoplesphere.ai")
+logger = logging.getLogger("itkhrportal.ai")
 router = APIRouter(prefix="/api/v1", tags=["chat"])
 
 
@@ -49,7 +49,7 @@ def require_internal_secret(provided: str | None) -> None:
 def extractive_answer(documents: list[Document]) -> str:
     snippets = [doc for doc in documents if doc.metadata["title"] != rag.PROFILE_TITLE][:3]
     if not snippets:
-        return "I could not find that in your HR records. Please contact hr@quantamsphere.example."
+        return "I could not find that in your HR records. Please contact hr@itkhrportal.example."
     body = "\n\n".join(f"**{doc.metadata['title']}**\n{doc.page_content}" for doc in snippets)
     return f"Here is what I found in your records:\n\n{body}\n\n_(AI model is not configured, so this is a direct lookup.)_"
 

@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from peoplesphere_ai.main import app
+from itkhrportal_ai.main import app
 
 PAYLOAD = {
     "user_name": "Asha",
@@ -47,7 +47,7 @@ def test_chat_without_context_declines() -> None:
 def test_retrieval_only_uses_supplied_documents(monkeypatch: pytest.MonkeyPatch) -> None:
     from langchain_core.embeddings import DeterministicFakeEmbedding
 
-    from peoplesphere_ai import rag
+    from itkhrportal_ai import rag
 
     monkeypatch.setattr(rag, "embeddings", lambda: DeterministicFakeEmbedding(size=32))
     docs = [

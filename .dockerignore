@@ -1,0 +1,11 @@
+.git
+.github
+__pycache__
+.pytest_cache
+*.pyc
+build
+*.egg-info
+.venv
+.env
+.env.*
+!.env.example

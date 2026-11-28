@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from peoplesphere_ai.main import app
+from itkhrportal_ai.main import app
 
 
 def test_health_endpoints_and_request_id() -> None:
